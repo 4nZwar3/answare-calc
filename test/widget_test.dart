@@ -4,29 +4,115 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:answare_calc/src/app.dart';
 
-void main() {
-  testWidgets('Calculator performs basic addition', (
-    WidgetTester tester,
-  ) async {
-    await tester.pumpWidget(const CalculatorApp());
+extension on WidgetTester {
+  String get display => widget<Text>(find.byKey(const Key('display'))).data!;
 
-    // Initial display shows 0.
-    expect(find.byKey(const Key('display')), findsOneWidget);
+  Future<void> tapKey(String key) async {
+    await tap(find.byKey(Key('btn-$key')));
+    await pumpAndSettle();
+  }
 
-    Future<void> tap(String k) async {
-      await tester.tap(find.byKey(Key(k)));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 200));
+  Future<void> tapKeys(List<String> keys) async {
+    for (final key in keys) {
+      await tapKey(key);
     }
+  }
+}
 
-    await tap('btn-2');
-    await tap('btn-+');
-    await tap('btn-3');
-    await tap('btn-=');
+void main() {
+  for (final (operator, result) in [
+    ('+', '10'),
+    ('-', '6'),
+    ('×', '16'),
+    ('÷', '4'),
+  ]) {
+    testWidgets('keypad calculates 8 $operator 2', (tester) async {
+      await tester.pumpWidget(const CalculatorApp());
+      expect(tester.display, '0');
+      await tester.tapKeys(['8', operator, '2', '=']);
+      expect(tester.display, result);
+    });
+  }
 
-    // Result should be 5.
-    final display = tester.widget<Text>(find.byKey(const Key('display')));
-    expect(display.data, '5');
+  for (final (platform, size) in [
+    (TargetPlatform.iOS, const Size(852, 393)),
+    (TargetPlatform.android, const Size(731, 411)),
+    (TargetPlatform.android, const Size(640, 320)),
+    (TargetPlatform.macOS, const Size(400, 400)),
+  ]) {
+    testWidgets('$platform keeps display and keypad visible at $size', (
+      tester,
+    ) async {
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      tester.view.physicalSize = size.flipped;
+      await tester.pumpWidget(const CalculatorApp());
+      await tester.tapKeys(['6', '×']);
+
+      tester.view.physicalSize = size;
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      // Theme toggle + copy + 20 keypad buttons.
+      expect(
+        find.byKey(const Key('theme-toggle')).hitTestable(),
+        findsOneWidget,
+      );
+      expect(find.byKey(const Key('copy-btn')).hitTestable(), findsOneWidget);
+      for (final label in [
+        'AC',
+        '⌫',
+        '%',
+        '÷',
+        '×',
+        '-',
+        '+',
+        '+/-',
+        '.',
+        '=',
+        ...'0123456789'.split(''),
+      ]) {
+        expect(find.byKey(Key('btn-$label')).hitTestable(), findsOneWidget);
+      }
+      await tester.tapKeys(['8', '=']);
+      expect(tester.display, '48');
+      final display = tester.getRect(find.byKey(const Key('display')));
+      expect(display.height, greaterThan(0));
+      expect(display.intersect(Offset.zero & size), display);
+    }, variant: TargetPlatformVariant.only(platform));
+  }
+
+  testWidgets('divide by zero', (tester) async {
+    await tester.pumpWidget(const CalculatorApp());
+    await tester.tapKeys(['7', '÷', '0', '=']);
+    expect(tester.display, 'Error');
+    // recovery
+    await tester.tapKey('9');
+    expect(tester.display, '9');
+  });
+
+  testWidgets('backspace and sign toggle and percent', (tester) async {
+    await tester.pumpWidget(const CalculatorApp());
+    await tester.tapKeys(['1', '2', '3', '⌫']);
+    expect(tester.display, '12');
+    await tester.tapKey('+/-');
+    expect(tester.display, '-12');
+    await tester.tapKey('+/-');
+    expect(tester.display, '12');
+    await tester.tapKey('%');
+    expect(tester.display, '0.12');
+  });
+
+  testWidgets('clear entry then all clear', (tester) async {
+    await tester.pumpWidget(const CalculatorApp());
+    await tester.tapKeys(['5', '+', '9', 'C']);
+    expect(tester.display, '0');
+    await tester.tapKeys(['8', '=']);
+    expect(tester.display, '13'); // 5 + 8
+
+    await tester.tapKey('AC');
+    expect(tester.display, '0');
+    expect(find.text('AC'), findsOneWidget);
   });
 
   testWidgets('Auto follows system brightness and overrides preserve input', (
@@ -36,8 +122,7 @@ void main() {
     addTearDown(dispatcher.clearPlatformBrightnessTestValue);
     dispatcher.platformBrightnessTestValue = Brightness.dark;
     await tester.pumpWidget(const CalculatorApp());
-    await tester.tap(find.byKey(const Key('btn-9')));
-    await tester.pumpAndSettle();
+    await tester.tapKey('9');
 
     void checkTheme(String label, Brightness iconBrightness) {
       expect(find.text(label), findsOneWidget);
@@ -45,7 +130,7 @@ void main() {
         find.byType(AnnotatedRegion<SystemUiOverlayStyle>),
       );
       expect(region.value.statusBarIconBrightness, iconBrightness);
-      expect(tester.widget<Text>(find.byKey(const Key('display'))).data, '9');
+      expect(tester.display, '9');
     }
 
     Future<void> toggle() async {
@@ -73,34 +158,23 @@ void main() {
     await tester.pumpWidget(const CalculatorApp());
     await tester.pump();
 
-    await tester.sendKeyDownEvent(LogicalKeyboardKey.digit1);
-    await tester.sendKeyUpEvent(LogicalKeyboardKey.digit1);
-    await tester.sendKeyDownEvent(LogicalKeyboardKey.digit2);
-    await tester.sendKeyUpEvent(LogicalKeyboardKey.digit2);
+    await tester.sendKeyEvent(LogicalKeyboardKey.digit1);
+    await tester.sendKeyEvent(LogicalKeyboardKey.digit2);
     await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
     await tester.sendKeyDownEvent(
       LogicalKeyboardKey.equal,
     ); // '+' on US keyboards
     await tester.sendKeyUpEvent(LogicalKeyboardKey.equal);
     await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
-    await tester.sendKeyDownEvent(LogicalKeyboardKey.digit3);
-    await tester.sendKeyUpEvent(LogicalKeyboardKey.digit3);
-    await tester.sendKeyDownEvent(LogicalKeyboardKey.enter);
-    await tester.sendKeyUpEvent(LogicalKeyboardKey.enter);
+    await tester.sendKeyEvent(LogicalKeyboardKey.digit3);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pump();
 
-    final display = tester.widget<Text>(find.byKey(const Key('display')));
-    expect(display.data, '15');
+    expect(tester.display, '15');
   });
 
   testWidgets('Copy button copies current result', (WidgetTester tester) async {
     await tester.pumpWidget(const CalculatorApp());
-
-    Future<void> tap(String k) async {
-      await tester.tap(find.byKey(Key(k)));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 200));
-    }
 
     String? copied;
     tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
@@ -119,8 +193,7 @@ void main() {
       );
     });
 
-    await tap('btn-9');
-    await tap('btn-=');
+    await tester.tapKeys(['9', '=']);
     await tester.tap(find.byKey(const Key('copy-btn')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 200));
@@ -180,8 +253,7 @@ void main() {
     expect(find.bySemanticsLabel('All clear'), findsOneWidget);
     expect(find.bySemanticsLabel('Copy result'), findsOneWidget);
     expect(find.bySemanticsLabel('Multiply'), findsOneWidget);
-    await tester.tap(find.byKey(const Key('btn-5')));
-    await tester.pumpAndSettle();
+    await tester.tapKey('5');
     expect(find.bySemanticsLabel('Clear entry'), findsOneWidget);
     expect(tester.getSemantics(find.byKey(const Key('display'))).value, '5');
   });

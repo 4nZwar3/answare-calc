@@ -21,6 +21,36 @@ void main() {
     expect(engine.display, '2');
   });
 
+  test('scientific notation preserves exponents ending in zero', () {
+    enter('1÷10000000000=');
+    expect(engine.display, '1e-10');
+    enter('×10000000000=');
+    expect(engine.display, '1');
+    enter('10000000000×10000000000=');
+    expect(double.parse(engine.display), 1e20);
+  });
+
+  test('decimal point starts a new entry with a leading zero', () {
+    enter('.5+0.5=');
+    expect(engine.display, '1');
+  });
+
+  test('a chained operator evaluates the pending operation immediately', () {
+    enter('2+3+');
+    expect(engine.display, '5');
+    enter('4=');
+    expect(engine.display, '9');
+  });
+
+  test('equals leaves a result ready for another operator', () {
+    enter('5+2=');
+    expect(engine.display, '7');
+    enter('=');
+    expect(engine.display, '7');
+    enter('×3=');
+    expect(engine.display, '21');
+  });
+
   test('operator replacement and immediate chaining', () {
     enter('6+×3-2=');
     expect(engine.display, '16');
