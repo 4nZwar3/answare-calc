@@ -9,14 +9,20 @@ class CalculatorKeypad extends StatelessWidget {
     required this.onPress,
     required this.clearKey,
     required this.activeOperator,
+    required this.preview,
   });
 
   final ValueChanged<CalculatorKey> onPress;
   final Command clearKey;
   final Operation? activeOperator;
+  final String? preview;
 
   @override
   Widget build(BuildContext context) {
+    // Keep the equals key legible. Never round or truncate a long preview.
+    final shortAnswer = preview != null && preview!.length <= 5
+        ? preview
+        : null;
     final rows = <List<CalculatorKey>>[
       [clearKey, Command.backspace, Command.percent, Operation.divide],
       const [Digit.seven, Digit.eight, Digit.nine, Operation.multiply],
@@ -39,6 +45,7 @@ class CalculatorKeypad extends StatelessWidget {
                         padding: const EdgeInsets.all(4),
                         child: _KeyButton(
                           input: key,
+                          preview: key == Command.equals ? shortAnswer : null,
                           active: key == activeOperator,
                           onPress: () => onPress(key),
                         ),
@@ -56,11 +63,13 @@ class CalculatorKeypad extends StatelessWidget {
 class _KeyButton extends StatelessWidget {
   const _KeyButton({
     required this.input,
+    required this.preview,
     required this.active,
     required this.onPress,
   });
 
   final CalculatorKey input;
+  final String? preview;
   final bool active;
   final VoidCallback onPress;
 
@@ -73,7 +82,7 @@ class _KeyButton extends StatelessWidget {
     Operation.multiply => 'Multiply',
     Operation.subtract => 'Subtract',
     Operation.add => 'Add',
-    Command.equals => 'Equals',
+    Command.equals => preview == null ? 'Equals' : 'Equals $preview',
     Command.toggleSign => 'Toggle sign',
     Command.decimal => 'Decimal point',
     Digit() => input.symbol,
@@ -85,7 +94,11 @@ class _KeyButton extends StatelessWidget {
     final dark = colors.brightness == Brightness.dark;
     final accent = dark ? const Color(0xFF5EEAD4) : const Color(0xFF0F766E);
     final (background, foreground, fontSize) = switch (input) {
-      Command.equals => (colors.primary, colors.primaryForeground, 32.0),
+      Command.equals => (
+        accent,
+        colors.background,
+        preview == null ? 32.0 : 24.0,
+      ),
       Operation() when active => (accent, colors.background, 32.0),
       Operation() => (
         Color.lerp(colors.background, accent, 0.13)!,
@@ -145,6 +158,7 @@ class _KeyButton extends StatelessWidget {
                 ? Icon(FLucideIcons.delete, size: 24, color: foreground)
                 : Text(
                     switch (input) {
+                      Command.equals when preview != null => '= $preview',
                       Command.toggleSign => '±',
                       Operation.subtract => '−',
                       _ => input.symbol,

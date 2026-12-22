@@ -3,11 +3,15 @@ import 'calculator_key.dart';
 // A typed entry preserves text such as "2.00". Completed values keep their
 // full precision, even when the display rounds them to fit.
 class _Entry {
-  _Entry.typed(String text) : input = text, value = double.parse(text);
-  _Entry.result(this.value) : input = null;
+  _Entry.typed(String text)
+    : input = text,
+      value = double.parse(text),
+      calculation = null;
+  _Entry.result(this.value, {this.calculation}) : input = null;
 
   final String? input;
   final double value;
+  final String? calculation;
 
   String get display => input ?? _formatResult(value);
 
@@ -31,9 +35,22 @@ class CalculatorEngine {
   Operation? get activeOperator => _pending?.op;
   bool get hasError => !_entry.value.isFinite;
   String get expression => switch (_pending) {
-    null => '',
+    null => _entry.calculation ?? '',
     (left: final left, op: final op) => '${_formatResult(left)} ${op.symbol}',
   };
+
+  double? get _answer => switch (_pending) {
+    null => null,
+    (left: final left, op: final op) => op.apply(left, _entry.value),
+  };
+
+  /// Preview only an entered operand. An incomplete divisor such as "0."
+  /// should never show an error or change the calculation.
+  String? get preview {
+    if (_waiting) return null;
+    final answer = _answer;
+    return answer != null && answer.isFinite ? _formatResult(answer) : null;
+  }
 
   Command get clearKey =>
       _input == null || _input == '0' ? Command.clearAll : Command.clearEntry;
@@ -99,10 +116,14 @@ class CalculatorEngine {
   }
 
   void _equals() {
-    final pending = _pending;
-    if (pending == null) return;
+    final answer = _answer;
+    if (answer == null) return;
+    _entry = _Entry.result(
+      answer,
+      calculation: answer.isFinite ? '$expression $display =' : null,
+    );
     _pending = null;
-    setValue(pending.op.apply(pending.left, _entry.value));
+    _waiting = false;
   }
 
   /// A pasted number or percentage can be the right side of an operation.

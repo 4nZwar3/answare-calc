@@ -82,6 +82,25 @@ void main() {
     }, variant: TargetPlatformVariant.only(platform));
   }
 
+  testWidgets(
+    'equals previews a short answer and leaves the operand editable',
+    (tester) async {
+      await tester.pumpWidget(const CalculatorApp());
+      await tester.tapKeys(['8', '×', '6']);
+      expect(tester.display, '6');
+      expect(find.text('= 48'), findsOneWidget);
+      expect(find.bySemanticsLabel('Equals 48'), findsOneWidget);
+      await tester.tapKeys(['0', '0', '0', '0']);
+      expect(find.text('='), findsOneWidget);
+      expect(find.bySemanticsLabel('Equals'), findsOneWidget);
+      await tester.tapKey('=');
+      expect(tester.display, '480000');
+      expect(find.text('8 × 60000 ='), findsOneWidget);
+      await tester.tapKey('2');
+      expect(find.byKey(const Key('expression')), findsNothing);
+    },
+  );
+
   testWidgets('divide by zero', (tester) async {
     await tester.pumpWidget(const CalculatorApp());
     await tester.tapKeys(['7', '÷', '0', '=']);

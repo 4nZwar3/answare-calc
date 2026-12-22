@@ -61,6 +61,38 @@ void main() {
     expect(engine.display, '16');
   });
 
+  test('preview follows the right operand without committing it', () {
+    enter('8×');
+    expect(engine.preview, isNull);
+    enter('6');
+    expect(engine.preview, '48');
+    expect(engine.display, '6');
+    enter('0');
+    expect(engine.preview, '480');
+    enter('=');
+    expect(engine.preview, isNull);
+    expect(engine.expression, '8 × 60 =');
+    enter('=');
+    expect(engine.expression, '8 × 60 =');
+    enter('4');
+    expect(engine.expression, isEmpty);
+  });
+
+  test('preview skips division by zero and handles pasted values', () {
+    enter('6÷0.');
+    expect(engine.preview, isNull);
+    expect(engine.hasError, isFalse);
+    enter('5');
+    expect(engine.preview, '12');
+    engine.setValue(-2);
+    expect(engine.preview, '-3');
+    enter('=');
+    expect(engine.display, '-3');
+    expect(engine.expression, '6 ÷ -2 =');
+    engine.press(Command.clearAll);
+    expect(engine.expression, isEmpty);
+  });
+
   test('display rounding does not change the next calculation', () {
     enter('1÷3×3=');
     expect(engine.display, '1');

@@ -97,6 +97,7 @@ class _CalculatorPageState extends State<CalculatorPage> {
         keypad: CalculatorKeypad(
           clearKey: _engine.clearKey,
           activeOperator: _engine.activeOperator,
+          preview: _engine.preview,
           onPress: _tap,
         ),
       ),
