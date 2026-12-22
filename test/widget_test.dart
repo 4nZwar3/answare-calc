@@ -173,6 +173,26 @@ void main() {
     expect(tester.display, '15');
   });
 
+  testWidgets('modified shortcuts never fall through to digits or clear', (
+    tester,
+  ) async {
+    await tester.pumpWidget(const CalculatorApp());
+    await tester.tapKeys(['7', '+', '4']);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.digit3);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyC);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(tester.display, '11');
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyC);
+    await tester.pumpAndSettle();
+    expect(tester.display, '0');
+  });
+
   testWidgets('Copy button copies current result', (WidgetTester tester) async {
     await tester.pumpWidget(const CalculatorApp());
 

@@ -73,35 +73,16 @@ class _CalculatorPageState extends State<CalculatorPage> {
     }
   }
 
-  KeyEventResult _onKey(FocusNode node, KeyEvent event) {
-    if (event is KeyUpEvent) return KeyEventResult.ignored;
-    final keyboard = HardwareKeyboard.instance;
-    if (keyboard.isAltPressed) return KeyEventResult.ignored;
-    if (keyboard.isMetaPressed || keyboard.isControlPressed) {
-      if (event is! KeyDownEvent || keyboard.isShiftPressed) {
-        return KeyEventResult.ignored;
-      }
-      switch (event.logicalKey) {
-        case LogicalKeyboardKey.keyC:
-          _copy();
-        case LogicalKeyboardKey.keyV:
-          _paste();
-        default:
-          return KeyEventResult.ignored;
-      }
-    } else {
-      final key = calculatorKey(event);
-      if (key == null) return KeyEventResult.ignored;
-      _press(key);
-    }
-    return KeyEventResult.handled;
-  }
-
   @override
   Widget build(BuildContext context) {
     return Focus(
       autofocus: true,
-      onKeyEvent: _onKey,
+      onKeyEvent: (_, event) => handleCalculatorKey(
+        event,
+        onPress: _press,
+        onCopy: _copy,
+        onPaste: _paste,
+      ),
       child: CalculatorLayout(
         header: CalculatorHeader(
           mode: widget.themeMode,
