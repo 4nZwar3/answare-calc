@@ -110,6 +110,7 @@ class _CalculatorPageState extends State<CalculatorPage> {
         display: CalculatorDisplay(
           expression: _engine.expression,
           value: _engine.display,
+          hasError: _engine.hasError,
         ),
         keypad: CalculatorKeypad(
           clearLabel: _engine.clearLabel,

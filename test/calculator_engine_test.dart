@@ -56,6 +56,23 @@ void main() {
     expect(engine.display, '16');
   });
 
+  test('display rounding does not change the next calculation', () {
+    enter('1÷3×3=');
+    expect(engine.display, '1');
+    enter('1÷3=');
+    expect(engine.display, '0.333333333333');
+    engine.press('+/-');
+    enter('×3=');
+    expect(engine.display, '-1');
+  });
+
+  test('pasted operands keep their precision through equals', () {
+    enter('3×');
+    engine.setValue(1 / 3);
+    enter('=');
+    expect(engine.display, '1');
+  });
+
   test('chaining uses the percentage as a completed operand', () {
     enter('8×50%+1=');
     expect(engine.display, '5');

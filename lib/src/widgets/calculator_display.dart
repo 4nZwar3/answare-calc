@@ -6,10 +6,12 @@ class CalculatorDisplay extends StatelessWidget {
     super.key,
     required this.expression,
     required this.value,
+    required this.hasError,
   });
 
   final String expression;
   final String value;
+  final bool hasError;
 
   @override
   Widget build(BuildContext context) {
@@ -52,7 +54,7 @@ class CalculatorDisplay extends StatelessWidget {
                     fontSize: 72,
                     fontWeight: FontWeight.w600,
                     fontFeatures: const [FontFeature.tabularFigures()],
-                    color: value == 'Error'
+                    color: hasError
                         ? theme.colors.destructive
                         : theme.colors.foreground,
                     height: 1.15,

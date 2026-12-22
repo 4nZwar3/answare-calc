@@ -1,134 +1,133 @@
-// Waiting for an operand and showing a completed value both replace the
-// display on the next digit, but only the latter participates in chaining.
-enum _Entry { typing, waiting, result }
+// A typed entry preserves text such as "2.00". Completed values keep their
+// full precision, even when the display rounds them to fit.
+class _Entry {
+  _Entry.typed(String text) : input = text, value = double.parse(text);
+  _Entry.result(this.value) : input = null;
+
+  final String? input;
+  final double value;
+
+  String get display => input ?? _formatResult(value);
+
+  _Entry negate() {
+    final text = input;
+    if (text == null) return _Entry.result(-value);
+    return _Entry.typed(text.startsWith('-') ? text.substring(1) : '-$text');
+  }
+}
 
 class CalculatorEngine {
-  String _display = '0';
-  double? _firstOperand;
-  String? _operator;
-  _Entry _entry = _Entry.typing;
+  _Entry _entry = _Entry.typed('0');
+  ({double left, String op})? _pending;
 
-  String get display => _display;
-  String? get operator => _operator;
-  bool get hasError => _display == 'Error';
-  String get expression =>
-      _operator == null ? '' : '${formatResult(_firstOperand!)} $_operator';
+  // While waiting, another operator replaces the pending one. A pasted
+  // number or percentage counts as an operand even though it isn't editable.
+  bool _waiting = false;
+  String? get _input => _waiting ? null : _entry.input;
 
-  bool get canClearEntry => _entry == _Entry.typing && _display != '0';
-  String get clearLabel => canClearEntry ? 'C' : 'AC';
+  String get display => _entry.display;
+  String? get operator => _pending?.op;
+  bool get hasError => !_entry.value.isFinite;
+  String get expression => switch (_pending) {
+    null => '',
+    (left: final left, op: final op) => '${_formatResult(left)} $op',
+  };
+
+  String get clearLabel => _input == null || _input == '0' ? 'AC' : 'C';
 
   void press(String key) {
     switch (key) {
       case 'AC':
-        clear();
+        _clear();
       case 'C':
-        clearEntry();
+        _type('0');
       case '⌫':
-        backspace();
+        _backspace();
       case '+/-':
-        toggleSign();
+        if (!hasError && display != '0') _entry = _entry.negate();
       case '%':
-        percent();
+        if (!hasError) setValue(_entry.value / 100);
       case '.':
-        inputDecimal();
+        final text = _input ?? '0';
+        if (!text.contains('.')) _type('$text.');
       case '=':
-        equals();
+        _equals();
       case '+' || '-' || '×' || '÷':
-        inputOperator(key);
+        _inputOperator(key);
       default:
-        inputDigit(key);
+        _inputDigit(key);
     }
   }
 
-  void inputDigit(String digit) {
+  void _type(String input) {
+    _entry = _Entry.typed(input);
+    _waiting = false;
+  }
+
+  void _inputDigit(String digit) {
     assert(RegExp(r'^[0-9]$').hasMatch(digit));
-    if (_entry != _Entry.typing || _display == '0') {
-      _display = digit;
-      _entry = _Entry.typing;
-    } else if (_display.replaceAll(RegExp(r'[^0-9]'), '').length < 16) {
-      _display += digit;
+    final text = _input;
+    if (text == null || text == '0') {
+      _type(digit);
+    } else if (RegExp(r'[0-9]').allMatches(text).length < 16) {
+      _type('$text$digit');
     }
   }
 
-  void inputDecimal() {
-    if (_entry != _Entry.typing) clearEntry();
-    if (!_display.contains('.')) _display += '.';
+  void _inputOperator(String op) {
+    if (hasError) _clear();
+    if (!_waiting) _equals();
+    if (hasError) return;
+    _pending = (left: _entry.value, op: op);
+    _waiting = true;
   }
 
-  void inputOperator(String op) {
-    if (hasError) clear();
-    if (_operator != null && _entry != _Entry.waiting) {
-      equals();
-      if (hasError) return;
-    }
-    _firstOperand = double.parse(_display);
-    _operator = op;
-    _entry = _Entry.waiting;
-  }
-
-  void toggleSign() {
-    if (_display == '0' || hasError) return;
-    _display = _display.startsWith('-') ? _display.substring(1) : '-$_display';
-  }
-
-  void percent() {
-    if (!hasError) setValue(double.parse(_display) / 100);
-  }
-
-  void backspace() {
-    if (_entry != _Entry.typing ||
-        _display.length == 1 ||
-        (_display.length == 2 && _display.startsWith('-'))) {
-      clearEntry();
+  void _backspace() {
+    final text = _input ?? '';
+    if (text.length <= 1 || (text.length == 2 && text.startsWith('-'))) {
+      _type('0');
     } else {
-      _display = _display.substring(0, _display.length - 1);
+      _type(text.substring(0, text.length - 1));
     }
   }
 
-  void clear() {
-    _firstOperand = null;
-    _operator = null;
-    clearEntry();
+  void _clear() {
+    _pending = null;
+    _type('0');
   }
 
-  void clearEntry() {
-    _display = '0';
-    _entry = _Entry.typing;
-  }
-
-  void equals() {
-    if (_operator == null) return;
-    final a = _firstOperand!;
-    final b = double.parse(_display);
-    final result = switch (_operator) {
+  void _equals() {
+    final pending = _pending;
+    if (pending == null) return;
+    final a = pending.left;
+    final b = _entry.value;
+    _pending = null;
+    setValue(switch (pending.op) {
       '+' => a + b,
       '-' => a - b,
       '×' => a * b,
       '÷' => a / b,
-      _ => throw StateError('Unknown operator $_operator'),
-    };
-    _operator = null;
-    _firstOperand = null;
-    setValue(result);
+      _ => throw StateError('Unknown operator ${pending.op}'),
+    });
   }
 
   /// A pasted number or percentage can be the right side of an operation.
   void setValue(double value) {
-    if (!value.isFinite) clear();
-    _display = formatResult(value);
-    _entry = _Entry.result;
+    if (!value.isFinite) _pending = null;
+    _entry = _Entry.result(value);
+    _waiting = false;
   }
+}
 
-  static String formatResult(double value) {
-    if (!value.isFinite) return 'Error';
-    if (value == value.roundToDouble() && value.abs() < 1e15) {
-      return value.toInt().toString();
-    }
-    final parts = value.toStringAsPrecision(12).split('e');
-    // Trim the fractional part without touching zeros in the exponent.
-    if (parts.first.contains('.')) {
-      parts[0] = parts.first.replaceFirst(RegExp(r'\.?0+$'), '');
-    }
-    return parts.join('e');
+String _formatResult(double value) {
+  if (!value.isFinite) return 'Error';
+  if (value == value.roundToDouble() && value.abs() < 1e15) {
+    return value.toInt().toString();
   }
+  final parts = value.toStringAsPrecision(12).split('e');
+  // Trim the fractional part without touching zeros in the exponent.
+  if (parts.first.contains('.')) {
+    parts[0] = parts.first.replaceFirst(RegExp(r'\.?0+$'), '');
+  }
+  return parts.join('e');
 }
