@@ -1,0 +1,74 @@
+import 'package:answare_calc/src/calculator/calculator_engine.dart';
+import 'package:answare_calc/src/calculator/calculator_clipboard.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+void main() {
+  late CalculatorEngine engine;
+  setUp(() => engine = CalculatorEngine());
+
+  void enter(String keys) => keys.split('').forEach(engine.press);
+
+  test('C clears just the entry and AC cancels the pending operation', () {
+    expect(engine.clearLabel, 'AC');
+    enter('8+3');
+    expect(engine.clearLabel, 'C');
+    engine.press('C');
+    expect(engine.expression, '8 +');
+    expect(engine.clearLabel, 'AC');
+    engine.press('AC');
+    expect(engine.expression, isEmpty);
+    enter('2=');
+    expect(engine.display, '2');
+  });
+
+  test('operator replacement and immediate chaining', () {
+    enter('6+×3-2=');
+    expect(engine.display, '16');
+  });
+
+  test('chaining uses the percentage as a completed operand', () {
+    enter('8×50%+1=');
+    expect(engine.display, '5');
+  });
+
+  test('a pasted value can complete a calculation or start a new one', () {
+    enter('6×');
+    engine.setValue(-2.5);
+    expect(engine.expression, '6 ×');
+    enter('+5=');
+    expect(engine.display, '-10');
+    engine.setValue(42);
+    enter('3');
+    expect(engine.display, '3');
+  });
+
+  test('chained division by zero drops the pending operation', () {
+    enter('8÷0+');
+    expect(engine.hasError, isTrue);
+    expect(engine.expression, isEmpty);
+    enter('.5+1=');
+    expect(engine.display, '1.5');
+  });
+
+  test('input is limited to 16 digits and a single decimal point', () {
+    enter('12..34567890123456789');
+    expect(engine.display, '12.34567890123456');
+  });
+
+  test('clipboard accepts grouped, signed and exponential values', () {
+    expect(parseClipboardNumber(' −1,234.5 '), -1234.5);
+    expect(parseClipboardNumber('12\u202f345'), 12345);
+    expect(parseClipboardNumber('1e-10'), 1e-10);
+    for (final text in [
+      '1,2',
+      '1 2',
+      '1 + 2',
+      '',
+      'NaN',
+      'Infinity',
+      '1e500',
+    ]) {
+      expect(parseClipboardNumber(text), isNull, reason: text);
+    }
+  });
+}
