@@ -1,35 +1,63 @@
 import 'calculator_key.dart';
 
-// A typed entry preserves text such as "2.00". Completed values keep their
-// full precision, even when the display rounds them to fit.
+/// A typed number preserves unfinished input such as "-0." and "2.00".
+/// Computed or pasted values keep full precision and start fresh on the
+/// next digit, decimal point or backspace.
 class _Entry {
-  _Entry.typed(String text)
-    : input = text,
+  static final zero = _Entry._typed('0');
+  static const _maxDigits = 16;
+
+  _Entry._typed(String text)
+    : _input = text,
       value = double.parse(text),
       calculation = null;
-  _Entry.result(this.value, {this.calculation}) : input = null;
+  _Entry.result(this.value, {this.calculation}) : _input = null;
 
-  final String? input;
+  final String? _input;
   final double value;
   final String? calculation;
 
-  String get display => input ?? _formatResult(value);
+  String get display => _input ?? _formatResult(value);
+  bool get canClear => _input != null && _input != '0';
+
+  _Entry append(Digit digit) {
+    final text = _input;
+    if (text == null || text == '0') return _Entry._typed(digit.symbol);
+    if (text == '-0') return _Entry._typed('-${digit.symbol}');
+    if (RegExp(r'[0-9]').allMatches(text).length >= _maxDigits) return this;
+    return _Entry._typed('$text${digit.symbol}');
+  }
+
+  _Entry decimal() {
+    final text = _input ?? '0';
+    return text.contains('.') ? this : _Entry._typed('$text.');
+  }
+
+  _Entry backspace() {
+    final text = _input;
+    if (text == null || text.length == 1) return zero;
+    final prefix = text.substring(0, text.length - 1);
+    return prefix == '-' ? zero : _Entry._typed(prefix);
+  }
 
   _Entry negate() {
-    final text = input;
-    if (text == null) return _Entry.result(-value);
-    return _Entry.typed(text.startsWith('-') ? text.substring(1) : '-$text');
+    final text = _input;
+    if (text == null) {
+      return value.isFinite && value != 0 ? _Entry.result(-value) : this;
+    }
+    if (text == '0') return this;
+    return _Entry._typed(text.startsWith('-') ? text.substring(1) : '-$text');
   }
 }
 
 class CalculatorEngine {
-  _Entry _entry = _Entry.typed('0');
+  _Entry _entry = _Entry.zero;
   ({double left, Operation op})? _pending;
 
   // While waiting, another operator replaces the pending one. A pasted
   // number or percentage counts as an operand even though it isn't editable.
   bool _waiting = false;
-  String? get _input => _waiting ? null : _entry.input;
+  _Entry get _editable => _waiting ? _Entry.zero : _entry;
 
   String get display => _entry.display;
   Operation? get activeOperator => _pending?.op;
@@ -54,44 +82,35 @@ class CalculatorEngine {
   }
 
   Command get clearKey =>
-      _input == null || _input == '0' ? Command.clearAll : Command.clearEntry;
+      _editable.canClear ? Command.clearEntry : Command.clearAll;
 
   void press(CalculatorKey key) {
     switch (key) {
       case Command.clearAll:
         _clear();
       case Command.clearEntry:
-        _type('0');
+        _enter(_Entry.zero);
       case Command.backspace:
-        _backspace();
+        _enter(_editable.backspace());
       case Command.toggleSign:
-        if (!hasError && display != '0') _entry = _entry.negate();
+        _entry = _entry.negate();
       case Command.percent:
         if (!hasError) setValue(_entry.value / 100);
       case Command.decimal:
-        final text = _input ?? '0';
-        if (!text.contains('.')) _type('$text.');
+        _enter(_editable.decimal());
       case Command.equals:
         _equals();
       case Operation():
         _inputOperator(key);
       case Digit():
-        _inputDigit(key.symbol);
+        _enter(_editable.append(key));
     }
   }
 
-  void _type(String input) {
-    _entry = _Entry.typed(input);
+  void _enter(_Entry entry) {
+    if (!entry.value.isFinite) _pending = null;
+    _entry = entry;
     _waiting = false;
-  }
-
-  void _inputDigit(String digit) {
-    final text = _input;
-    if (text == null || text == '0') {
-      _type(digit);
-    } else if (RegExp(r'[0-9]').allMatches(text).length < 16) {
-      _type('$text$digit');
-    }
   }
 
   void _inputOperator(Operation op) {
@@ -102,37 +121,21 @@ class CalculatorEngine {
     _waiting = true;
   }
 
-  void _backspace() {
-    final text = _input ?? '';
-    if (text.length <= 1 || (text.length == 2 && text.startsWith('-'))) {
-      _type('0');
-    } else {
-      _type(text.substring(0, text.length - 1));
-    }
-  }
-
   void _clear() {
     _pending = null;
-    _type('0');
+    _enter(_Entry.zero);
   }
 
   void _equals() {
     final answer = _answer;
     if (answer == null) return;
-    _entry = _Entry.result(
-      answer,
-      calculation: answer.isFinite ? '$expression $display =' : null,
-    );
+    final calculation = answer.isFinite ? '$expression $display =' : null;
     _pending = null;
-    _waiting = false;
+    _enter(_Entry.result(answer, calculation: calculation));
   }
 
   /// A pasted number or percentage can be the right side of an operation.
-  void setValue(double value) {
-    if (!value.isFinite) _pending = null;
-    _entry = _Entry.result(value);
-    _waiting = false;
-  }
+  void setValue(double value) => _enter(_Entry.result(value));
 }
 
 String _formatResult(double value) {

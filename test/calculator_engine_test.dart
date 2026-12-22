@@ -40,6 +40,35 @@ void main() {
     expect(engine.display, '1');
   });
 
+  test(
+    'editing a negative fraction preserves its sign without extra zeros',
+    () {
+      enter('8+.5');
+      engine.press(Command.toggleSign);
+      enter('⌫⌫');
+      expect(engine.display, '-0');
+      enter('03');
+      expect(engine.display, '-3');
+      expect(engine.preview, '5');
+      enter('⌫');
+      expect(engine.display, '0');
+      expect(engine.expression, '8 +');
+    },
+  );
+
+  test('typing preserves decimal zeros until a result replaces the entry', () {
+    enter('2.00');
+    engine.press(Command.toggleSign);
+    expect(engine.display, '-2.00');
+    enter('×3.00=');
+    expect(engine.display, '-6');
+    enter('.4');
+    expect(engine.display, '0.4');
+    engine.setValue(25);
+    enter('⌫');
+    expect(engine.display, '0');
+  });
+
   test('a chained operator evaluates the pending operation immediately', () {
     enter('2+3+');
     expect(engine.display, '5');
