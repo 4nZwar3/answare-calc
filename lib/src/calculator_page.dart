@@ -30,7 +30,14 @@ class CalculatorPage extends StatefulWidget {
 class _CalculatorPageState extends State<CalculatorPage> {
   final _engine = CalculatorEngine();
 
-  void _press(CalculatorKey key) => setState(() => _engine.press(key));
+  // A clipboard read may outlive a keystroke, a clear, or another paste.
+  // Only the most recent input may change the calculation.
+  int _inputRevision = 0;
+
+  void _press(CalculatorKey key) {
+    _inputRevision++;
+    setState(() => _engine.press(key));
+  }
 
   void _tap(CalculatorKey key) {
     if (defaultTargetPlatform == TargetPlatform.iOS ||
@@ -60,16 +67,17 @@ class _CalculatorPageState extends State<CalculatorPage> {
   }
 
   Future<void> _paste() async {
+    final revision = ++_inputRevision;
     try {
       final value = await pasteNumber();
-      if (!mounted) return;
+      if (!mounted || revision != _inputRevision) return;
       if (value == null) {
         _notify('Clipboard does not contain a number');
       } else {
         setState(() => _engine.setValue(value));
       }
     } on PlatformException {
-      _notify('Could not read the clipboard');
+      if (revision == _inputRevision) _notify('Could not read the clipboard');
     }
   }
 

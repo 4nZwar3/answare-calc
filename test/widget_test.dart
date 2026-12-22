@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -6,6 +8,35 @@ import 'package:answare_calc/src/app.dart';
 
 extension on WidgetTester {
   String get display => widget<Text>(find.byKey(const Key('display'))).data!;
+
+  void mockClipboard({
+    Future<String> Function()? read,
+    ValueChanged<String>? write,
+  }) {
+    final messenger = binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.getData' && read != null) {
+        return {'text': await read()};
+      }
+      if (call.method == 'Clipboard.setData') {
+        write?.call((call.arguments as Map)['text'] as String);
+      }
+      return null;
+    });
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+    );
+  }
+
+  Future<void> shortcut(
+    LogicalKeyboardKey modifier,
+    LogicalKeyboardKey key,
+  ) async {
+    await sendKeyDownEvent(modifier);
+    await sendKeyEvent(key);
+    await sendKeyUpEvent(modifier);
+    await pump();
+  }
 
   Future<void> tapKey(String key) async {
     await tap(find.byKey(Key('btn-$key')));
@@ -262,21 +293,7 @@ void main() {
     await tester.pumpWidget(const CalculatorApp());
 
     String? copied;
-    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-      SystemChannels.platform,
-      (call) async {
-        if (call.method == 'Clipboard.setData') {
-          copied = (call.arguments as Map)['text'] as String?;
-        }
-        return null;
-      },
-    );
-    addTearDown(() {
-      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-        SystemChannels.platform,
-        null,
-      );
-    });
+    tester.mockClipboard(write: (text) => copied = text);
 
     await tester.tapKeys(['9', '=']);
     await tester.tap(find.byKey(const Key('copy-btn')));
@@ -292,44 +309,81 @@ void main() {
       await tester.pumpWidget(const CalculatorApp());
       await tester.pump();
       var clipboard = '1,234.5';
-      final messenger = tester.binding.defaultBinaryMessenger;
-      messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
-        if (call.method == 'Clipboard.getData') return {'text': clipboard};
-        if (call.method == 'Clipboard.setData') {
-          clipboard = (call.arguments as Map)['text'] as String;
-        }
-        return null;
-      });
-      addTearDown(
-        () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+      tester.mockClipboard(
+        read: () async => clipboard,
+        write: (text) => clipboard = text,
       );
-
-      Future<void> shortcut(
-        LogicalKeyboardKey modifier,
-        LogicalKeyboardKey key,
-      ) async {
-        await tester.sendKeyDownEvent(modifier);
-        await tester.sendKeyEvent(key);
-        await tester.sendKeyUpEvent(modifier);
-        await tester.pump();
-      }
 
       await tester.sendKeyEvent(LogicalKeyboardKey.numpad2);
       await tester.sendKeyEvent(LogicalKeyboardKey.numpadMultiply);
-      await shortcut(LogicalKeyboardKey.controlLeft, LogicalKeyboardKey.keyV);
+      await tester.shortcut(
+        LogicalKeyboardKey.controlLeft,
+        LogicalKeyboardKey.keyV,
+      );
       await tester.sendKeyEvent(LogicalKeyboardKey.numpadEnter);
       await tester.pump();
-      await shortcut(LogicalKeyboardKey.metaLeft, LogicalKeyboardKey.keyC);
+      await tester.shortcut(
+        LogicalKeyboardKey.metaLeft,
+        LogicalKeyboardKey.keyC,
+      );
       expect(clipboard, '2469');
       await tester.pump(const Duration(seconds: 3));
       clipboard = 'not a number';
-      await shortcut(LogicalKeyboardKey.metaLeft, LogicalKeyboardKey.keyV);
+      await tester.shortcut(
+        LogicalKeyboardKey.metaLeft,
+        LogicalKeyboardKey.keyV,
+      );
       expect(find.text('2469'), findsOneWidget);
       expect(find.text('Clipboard does not contain a number'), findsOneWidget);
       await tester.pump(const Duration(seconds: 3));
       await tester.pumpAndSettle();
     },
   );
+
+  testWidgets('a delayed paste cannot overwrite a newer entry or undo clear', (
+    tester,
+  ) async {
+    await tester.pumpWidget(const CalculatorApp());
+    await tester.pump();
+    final delayed = Completer<String>();
+    tester.mockClipboard(read: () => delayed.future);
+    await tester.tapKeys(['8', '+']);
+    await tester.shortcut(
+      LogicalKeyboardKey.controlLeft,
+      LogicalKeyboardKey.keyV,
+    );
+    await tester.tapKey('AC');
+    await tester.tapKey('3');
+    delayed.complete('42');
+    await tester.pumpAndSettle();
+    expect(tester.display, '3');
+    expect(find.byKey(const Key('expression')), findsNothing);
+  });
+
+  testWidgets('the last paste wins even if the first read finishes later', (
+    tester,
+  ) async {
+    await tester.pumpWidget(const CalculatorApp());
+    await tester.pump();
+    final first = Completer<String>();
+    final second = Completer<String>();
+    final reads = [first, second];
+    tester.mockClipboard(read: () => reads.removeAt(0).future);
+    await tester.shortcut(
+      LogicalKeyboardKey.controlLeft,
+      LogicalKeyboardKey.keyV,
+    );
+    await tester.shortcut(
+      LogicalKeyboardKey.controlLeft,
+      LogicalKeyboardKey.keyV,
+    );
+    second.complete('7');
+    await tester.pumpAndSettle();
+    expect(tester.display, '7');
+    first.complete('2');
+    await tester.pumpAndSettle();
+    expect(tester.display, '7');
+  });
 
   testWidgets('accessible labels describe actions and reflect clear state', (
     tester,
