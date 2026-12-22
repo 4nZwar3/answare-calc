@@ -34,7 +34,11 @@ To see which virtual devices are installed, run `flutter emulators`. Use `flutte
 
 ## Development
 
-`lib/main.dart` starts the app. In `lib/src/`, `app.dart` controls the theme and `calculator_page.dart` connects input to the UI. The calculation engine, keyboard mapping and clipboard parsing live in `calculator/`. The responsive layout, header, display and keypad live in `widgets/`.
+`lib/main.dart` starts the app. Under `lib/src/`, `app.dart` controls the theme and `calculator_page.dart` connects the widgets to the engine and clipboard.
+
+- **Calculation rules** live in `calculator/calculator_engine.dart`. Typed entries preserve text such as `2.00`. Calculations use the full Dart `double` value, while the display and Copy button share the formatted result.
+- **Input** from the keypad and keyboard uses the same digits, operations and commands in `calculator/calculator_key.dart`. Each binary operation defines its arithmetic there. Keyboard shortcuts and numpad mappings live in `calculator/keyboard_input.dart`.
+- **Presentation** lives in `widgets/`. The keypad controls the key arrangement, styling and accessibility labels. The layout can move the display beside the keypad without changing calculation state.
 
 ```sh
 dart format --output=none --set-exit-if-changed lib test
