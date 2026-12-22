@@ -1,26 +1,28 @@
 import 'package:flutter/widgets.dart';
 import 'package:forui/forui.dart';
 
+import '../calculator/calculator_key.dart';
+
 class CalculatorKeypad extends StatelessWidget {
   const CalculatorKeypad({
     super.key,
     required this.onPress,
-    required this.clearLabel,
+    required this.clearKey,
     required this.activeOperator,
   });
 
-  final ValueChanged<String> onPress;
-  final String clearLabel;
-  final String? activeOperator;
+  final ValueChanged<CalculatorKey> onPress;
+  final Command clearKey;
+  final Operation? activeOperator;
 
   @override
   Widget build(BuildContext context) {
-    final rows = [
-      [clearLabel, '⌫', '%', '÷'],
-      const ['7', '8', '9', '×'],
-      const ['4', '5', '6', '-'],
-      const ['1', '2', '3', '+'],
-      const ['+/-', '0', '.', '='],
+    final rows = <List<CalculatorKey>>[
+      [clearKey, Command.backspace, Command.percent, Operation.divide],
+      const [Digit.seven, Digit.eight, Digit.nine, Operation.multiply],
+      const [Digit.four, Digit.five, Digit.six, Operation.subtract],
+      const [Digit.one, Digit.two, Digit.three, Operation.add],
+      const [Command.toggleSign, Digit.zero, Command.decimal, Command.equals],
     ];
     return Padding(
       padding: const EdgeInsets.fromLTRB(10, 4, 10, 10),
@@ -31,14 +33,14 @@ class CalculatorKeypad extends StatelessWidget {
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  for (final label in row)
+                  for (final key in row)
                     Expanded(
                       child: Padding(
                         padding: const EdgeInsets.all(4),
                         child: _KeyButton(
-                          label: label,
-                          active: label == activeOperator,
-                          onPress: () => onPress(label),
+                          input: key,
+                          active: key == activeOperator,
+                          onPress: () => onPress(key),
                         ),
                       ),
                     ),
@@ -53,28 +55,28 @@ class CalculatorKeypad extends StatelessWidget {
 
 class _KeyButton extends StatelessWidget {
   const _KeyButton({
-    required this.label,
+    required this.input,
     required this.active,
     required this.onPress,
   });
 
-  final String label;
+  final CalculatorKey input;
   final bool active;
   final VoidCallback onPress;
 
-  String get _semantics => switch (label) {
-    'C' => 'Clear entry',
-    'AC' => 'All clear',
-    '⌫' => 'Backspace',
-    '%' => 'Percent',
-    '÷' => 'Divide',
-    '×' => 'Multiply',
-    '-' => 'Subtract',
-    '+' => 'Add',
-    '=' => 'Equals',
-    '+/-' => 'Toggle sign',
-    '.' => 'Decimal point',
-    _ => label,
+  String get _semantics => switch (input) {
+    Command.clearEntry => 'Clear entry',
+    Command.clearAll => 'All clear',
+    Command.backspace => 'Backspace',
+    Command.percent => 'Percent',
+    Operation.divide => 'Divide',
+    Operation.multiply => 'Multiply',
+    Operation.subtract => 'Subtract',
+    Operation.add => 'Add',
+    Command.equals => 'Equals',
+    Command.toggleSign => 'Toggle sign',
+    Command.decimal => 'Decimal point',
+    Digit() => input.symbol,
   };
 
   @override
@@ -82,24 +84,26 @@ class _KeyButton extends StatelessWidget {
     final colors = context.theme.colors;
     final dark = colors.brightness == Brightness.dark;
     final accent = dark ? const Color(0xFF5EEAD4) : const Color(0xFF0F766E);
-    final operation = const {'÷', '×', '-', '+'}.contains(label);
-    final function = const {'C', 'AC', '⌫', '%'}.contains(label);
-    final (background, foreground) = switch (label) {
-      '=' => (colors.primary, colors.primaryForeground),
-      _ when active => (accent, colors.background),
-      _ when operation => (
+    final (background, foreground, fontSize) = switch (input) {
+      Command.equals => (colors.primary, colors.primaryForeground, 32.0),
+      Operation() when active => (accent, colors.background, 32.0),
+      Operation() => (
         Color.lerp(colors.background, accent, 0.13)!,
         accent,
+        32.0,
       ),
-      _ when function => (colors.secondary, colors.secondaryForeground),
-      _ => (colors.background, colors.foreground),
+      Command.clearEntry ||
+      Command.clearAll ||
+      Command.backspace ||
+      Command.percent => (colors.secondary, colors.secondaryForeground, 21.0),
+      Digit() ||
+      Command.decimal ||
+      Command.toggleSign => (colors.background, colors.foreground, 26.0),
     };
-    final border = (operation || function || label == '=')
-        ? background
-        : colors.border;
+    final border = background == colors.background ? colors.border : background;
 
     return FTappable(
-      key: Key('btn-$label'),
+      key: Key('btn-${input.symbol}'),
       onPress: onPress,
       semanticsLabel: _semantics,
       excludeSemantics: true,
@@ -137,20 +141,16 @@ class _KeyButton extends StatelessWidget {
           padding: const EdgeInsets.all(5),
           child: FittedBox(
             fit: BoxFit.scaleDown,
-            child: label == '⌫'
+            child: input == Command.backspace
                 ? Icon(FLucideIcons.delete, size: 24, color: foreground)
                 : Text(
-                    switch (label) {
-                      '+/-' => '±',
-                      '-' => '−',
-                      _ => label,
+                    switch (input) {
+                      Command.toggleSign => '±',
+                      Operation.subtract => '−',
+                      _ => input.symbol,
                     },
                     style: TextStyle(
-                      fontSize: operation || label == '='
-                          ? 32
-                          : function
-                          ? 21
-                          : 26,
+                      fontSize: fontSize,
                       height: 1.1,
                       fontWeight: FontWeight.w500,
                       color: foreground,

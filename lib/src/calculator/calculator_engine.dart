@@ -1,3 +1,5 @@
+import 'calculator_key.dart';
+
 // A typed entry preserves text such as "2.00". Completed values keep their
 // full precision, even when the display rounds them to fit.
 class _Entry {
@@ -18,7 +20,7 @@ class _Entry {
 
 class CalculatorEngine {
   _Entry _entry = _Entry.typed('0');
-  ({double left, String op})? _pending;
+  ({double left, Operation op})? _pending;
 
   // While waiting, another operator replaces the pending one. A pasted
   // number or percentage counts as an operand even though it isn't editable.
@@ -26,36 +28,37 @@ class CalculatorEngine {
   String? get _input => _waiting ? null : _entry.input;
 
   String get display => _entry.display;
-  String? get operator => _pending?.op;
+  Operation? get activeOperator => _pending?.op;
   bool get hasError => !_entry.value.isFinite;
   String get expression => switch (_pending) {
     null => '',
-    (left: final left, op: final op) => '${_formatResult(left)} $op',
+    (left: final left, op: final op) => '${_formatResult(left)} ${op.symbol}',
   };
 
-  String get clearLabel => _input == null || _input == '0' ? 'AC' : 'C';
+  Command get clearKey =>
+      _input == null || _input == '0' ? Command.clearAll : Command.clearEntry;
 
-  void press(String key) {
+  void press(CalculatorKey key) {
     switch (key) {
-      case 'AC':
+      case Command.clearAll:
         _clear();
-      case 'C':
+      case Command.clearEntry:
         _type('0');
-      case '⌫':
+      case Command.backspace:
         _backspace();
-      case '+/-':
+      case Command.toggleSign:
         if (!hasError && display != '0') _entry = _entry.negate();
-      case '%':
+      case Command.percent:
         if (!hasError) setValue(_entry.value / 100);
-      case '.':
+      case Command.decimal:
         final text = _input ?? '0';
         if (!text.contains('.')) _type('$text.');
-      case '=':
+      case Command.equals:
         _equals();
-      case '+' || '-' || '×' || '÷':
+      case Operation():
         _inputOperator(key);
-      default:
-        _inputDigit(key);
+      case Digit():
+        _inputDigit(key.symbol);
     }
   }
 
@@ -65,7 +68,6 @@ class CalculatorEngine {
   }
 
   void _inputDigit(String digit) {
-    assert(RegExp(r'^[0-9]$').hasMatch(digit));
     final text = _input;
     if (text == null || text == '0') {
       _type(digit);
@@ -74,7 +76,7 @@ class CalculatorEngine {
     }
   }
 
-  void _inputOperator(String op) {
+  void _inputOperator(Operation op) {
     if (hasError) _clear();
     if (!_waiting) _equals();
     if (hasError) return;
@@ -99,16 +101,8 @@ class CalculatorEngine {
   void _equals() {
     final pending = _pending;
     if (pending == null) return;
-    final a = pending.left;
-    final b = _entry.value;
     _pending = null;
-    setValue(switch (pending.op) {
-      '+' => a + b,
-      '-' => a - b,
-      '×' => a * b,
-      '÷' => a / b,
-      _ => throw StateError('Unknown operator ${pending.op}'),
-    });
+    setValue(pending.op.apply(pending.left, _entry.value));
   }
 
   /// A pasted number or percentage can be the right side of an operation.

@@ -1,21 +1,26 @@
-import 'package:answare_calc/src/calculator/calculator_engine.dart';
 import 'package:answare_calc/src/calculator/calculator_clipboard.dart';
+import 'package:answare_calc/src/calculator/calculator_engine.dart';
+import 'package:answare_calc/src/calculator/calculator_key.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   late CalculatorEngine engine;
   setUp(() => engine = CalculatorEngine());
 
-  void enter(String keys) => keys.split('').forEach(engine.press);
+  void enter(String sequence) {
+    for (final symbol in sequence.split('')) {
+      engine.press(CalculatorKey.fromSymbol(symbol)!);
+    }
+  }
 
   test('C clears just the entry and AC cancels the pending operation', () {
-    expect(engine.clearLabel, 'AC');
+    expect(engine.clearKey, Command.clearAll);
     enter('8+3');
-    expect(engine.clearLabel, 'C');
-    engine.press('C');
+    expect(engine.clearKey, Command.clearEntry);
+    engine.press(Command.clearEntry);
     expect(engine.expression, '8 +');
-    expect(engine.clearLabel, 'AC');
-    engine.press('AC');
+    expect(engine.clearKey, Command.clearAll);
+    engine.press(Command.clearAll);
     expect(engine.expression, isEmpty);
     enter('2=');
     expect(engine.display, '2');
@@ -61,7 +66,7 @@ void main() {
     expect(engine.display, '1');
     enter('1÷3=');
     expect(engine.display, '0.333333333333');
-    engine.press('+/-');
+    engine.press(Command.toggleSign);
     enter('×3=');
     expect(engine.display, '-1');
   });

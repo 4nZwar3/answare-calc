@@ -5,6 +5,7 @@ import 'package:forui/forui.dart';
 
 import 'calculator/calculator_clipboard.dart';
 import 'calculator/calculator_engine.dart';
+import 'calculator/calculator_key.dart';
 import 'calculator/keyboard_input.dart';
 import 'theme/app_theme_mode.dart';
 import 'widgets/calculator_display.dart';
@@ -29,9 +30,9 @@ class CalculatorPage extends StatefulWidget {
 class _CalculatorPageState extends State<CalculatorPage> {
   final _engine = CalculatorEngine();
 
-  void _press(String key) => setState(() => _engine.press(key));
+  void _press(CalculatorKey key) => setState(() => _engine.press(key));
 
-  void _tap(String key) {
+  void _tap(CalculatorKey key) {
     if (defaultTargetPlatform == TargetPlatform.iOS ||
         defaultTargetPlatform == TargetPlatform.android) {
       HapticFeedback.lightImpact();
@@ -113,8 +114,8 @@ class _CalculatorPageState extends State<CalculatorPage> {
           hasError: _engine.hasError,
         ),
         keypad: CalculatorKeypad(
-          clearLabel: _engine.clearLabel,
-          activeOperator: _engine.operator,
+          clearKey: _engine.clearKey,
+          activeOperator: _engine.activeOperator,
           onPress: _tap,
         ),
       ),
