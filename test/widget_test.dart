@@ -101,6 +101,52 @@ void main() {
     },
   );
 
+  testWidgets('a new digit interrupts the reveal without a stale result', (
+    tester,
+  ) async {
+    await tester.pumpWidget(const CalculatorApp());
+    await tester.tapKeys(['8', '×', '6']);
+    await tester.tap(find.byKey(const Key('btn-=')));
+    await tester.pump();
+    final display = find.byKey(const Key('display'));
+    final start = tester.widget<Text>(display).style!.color;
+    await tester.pump(const Duration(milliseconds: 120));
+    expect(tester.widget<Text>(display).style!.color, isNot(start));
+    expect(tester.getSemantics(display).value, '48');
+    await tester.sendKeyEvent(LogicalKeyboardKey.digit9);
+    await tester.pump();
+    expect(tester.display, '9');
+    expect(find.text('48'), findsNothing);
+    await tester.pumpAndSettle();
+    expect(tester.display, '9');
+  });
+
+  testWidgets('reduced motion shows previews, results and errors immediately', (
+    tester,
+  ) async {
+    final dispatcher = tester.platformDispatcher;
+    addTearDown(dispatcher.clearAccessibilityFeaturesTestValue);
+    dispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(
+      disableAnimations: true,
+    );
+    await tester.pumpWidget(const CalculatorApp());
+    await tester.tapKeys(['8', '×', '6']);
+    expect(find.text('= 48'), findsOneWidget);
+    final display = find.byKey(const Key('display'));
+    for (final expected in ['48', 'Error']) {
+      if (expected == 'Error') await tester.tapKeys(['÷', '0']);
+      await tester.tap(find.byKey(const Key('btn-=')));
+      await tester.pump();
+      expect(tester.display, expected);
+      final color = tester.widget<Text>(display).style!.color;
+      final bounds = tester.getRect(display);
+      await tester.pump(const Duration(milliseconds: 60));
+      expect(tester.widget<Text>(display).style!.color, color);
+      expect(tester.getRect(display), bounds);
+      await tester.pumpAndSettle();
+    }
+  });
+
   testWidgets('divide by zero', (tester) async {
     await tester.pumpWidget(const CalculatorApp());
     await tester.tapKeys(['7', '÷', '0', '=']);

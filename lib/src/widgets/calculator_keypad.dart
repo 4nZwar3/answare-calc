@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:forui/forui.dart';
 
 import '../calculator/calculator_key.dart';
+import '../theme/calculator_colors.dart';
 
 class CalculatorKeypad extends StatelessWidget {
   const CalculatorKeypad({
@@ -20,9 +21,8 @@ class CalculatorKeypad extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     // Keep the equals key legible. Never round or truncate a long preview.
-    final shortAnswer = preview != null && preview!.length <= 5
-        ? preview
-        : null;
+    final answer = preview;
+    final shortAnswer = answer != null && answer.length <= 5 ? answer : null;
     final rows = <List<CalculatorKey>>[
       [clearKey, Command.backspace, Command.percent, Operation.divide],
       const [Digit.seven, Digit.eight, Digit.nine, Operation.multiply],
@@ -91,8 +91,7 @@ class _KeyButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.theme.colors;
-    final dark = colors.brightness == Brightness.dark;
-    final accent = dark ? const Color(0xFF5EEAD4) : const Color(0xFF0F766E);
+    final accent = colors.calculatorAccent;
     final (background, foreground, fontSize) = switch (input) {
       Command.equals => (
         accent,
@@ -154,25 +153,45 @@ class _KeyButton extends StatelessWidget {
           padding: const EdgeInsets.all(5),
           child: FittedBox(
             fit: BoxFit.scaleDown,
-            child: input == Command.backspace
-                ? Icon(FLucideIcons.delete, size: 24, color: foreground)
-                : Text(
-                    switch (input) {
-                      Command.equals when preview != null => '= $preview',
-                      Command.toggleSign => '±',
-                      Operation.subtract => '−',
-                      _ => input.symbol,
-                    },
-                    style: TextStyle(
-                      fontSize: fontSize,
-                      height: 1.1,
-                      fontWeight: FontWeight.w500,
-                      color: foreground,
-                    ),
-                  ),
+            child: _label(context, foreground, fontSize),
           ),
         ),
       ),
+    );
+  }
+
+  Widget _label(BuildContext context, Color color, double size) {
+    if (input == Command.backspace) {
+      return Icon(FLucideIcons.delete, size: 24, color: color);
+    }
+    final label = Text(
+      switch (input) {
+        Command.equals when preview != null => '= $preview',
+        Command.toggleSign => '±',
+        Operation.subtract => '−',
+        _ => input.symbol,
+      },
+      style: TextStyle(
+        fontSize: size,
+        height: 1.1,
+        fontWeight: FontWeight.w500,
+        color: color,
+      ),
+    );
+    if (preview == null || MediaQuery.disableAnimationsOf(context)) {
+      return label;
+    }
+
+    // Animate the preview's arrival once. Subsequent digits update in place.
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: 1),
+      duration: const Duration(milliseconds: 180),
+      curve: Curves.easeOutCubic,
+      builder: (_, t, child) => Transform.translate(
+        offset: Offset(0, 7 * (1 - t)),
+        child: Opacity(opacity: 0.5 + 0.5 * t, child: child),
+      ),
+      child: label,
     );
   }
 }

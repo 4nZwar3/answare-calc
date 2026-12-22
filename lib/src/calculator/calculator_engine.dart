@@ -33,6 +33,7 @@ class CalculatorEngine {
 
   String get display => _entry.display;
   Operation? get activeOperator => _pending?.op;
+  bool get isResult => _pending == null && _entry.calculation != null;
   bool get hasError => !_entry.value.isFinite;
   String get expression => switch (_pending) {
     null => _entry.calculation ?? '',

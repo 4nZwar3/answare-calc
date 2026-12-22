@@ -93,6 +93,7 @@ class _CalculatorPageState extends State<CalculatorPage> {
           expression: _engine.expression,
           value: _engine.display,
           hasError: _engine.hasError,
+          isResult: _engine.isResult,
         ),
         keypad: CalculatorKeypad(
           clearKey: _engine.clearKey,

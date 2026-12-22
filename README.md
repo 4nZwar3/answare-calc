@@ -26,6 +26,8 @@ To see which virtual devices are installed, run `flutter emulators`. Use `flutte
 ## Controls
 
 - Enter numbers with the keypad or keyboard. Use `+`, `-`, `*` or `/` and press Enter or `=` to calculate. Chained operations run from left to right.
+- As you enter the second number, the `=` key previews answers up to five characters long. Pressing it leaves the completed equation above the result until you start the next calculation.
+- The preview and result animate briefly. The app follows your device's reduced motion setting.
 - Use **C** to replace the current entry while keeping a pending operation. Use **AC**, Escape or the C key to reset the calculation. Backspace and Delete remove a digit.
 - **±** changes the sign. **%** divides the displayed number by 100.
 - Use the copy icon or Ctrl/Cmd+C to copy a result. Ctrl/Cmd+V pastes a number, including a second operand. The app accepts scientific notation and grouped numbers such as `1,234.5`.

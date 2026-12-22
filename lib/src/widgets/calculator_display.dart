@@ -1,5 +1,9 @@
+import 'dart:math' as math;
+
 import 'package:flutter/widgets.dart';
 import 'package:forui/forui.dart';
+
+import '../theme/calculator_colors.dart';
 
 class CalculatorDisplay extends StatelessWidget {
   const CalculatorDisplay({
@@ -7,11 +11,13 @@ class CalculatorDisplay extends StatelessWidget {
     required this.expression,
     required this.value,
     required this.hasError,
+    required this.isResult,
   });
 
   final String expression;
   final String value;
   final bool hasError;
+  final bool isResult;
 
   @override
   Widget build(BuildContext context) {
@@ -46,20 +52,7 @@ class CalculatorDisplay extends StatelessWidget {
                 value: value,
                 liveRegion: true,
                 excludeSemantics: true,
-                child: Text(
-                  value,
-                  key: const Key('display'),
-                  maxLines: 1,
-                  style: TextStyle(
-                    fontSize: 72,
-                    fontWeight: FontWeight.w600,
-                    fontFeatures: const [FontFeature.tabularFigures()],
-                    color: hasError
-                        ? theme.colors.destructive
-                        : theme.colors.foreground,
-                    height: 1.15,
-                  ),
-                ),
+                child: _value(context),
               ),
             ),
           ),
@@ -67,4 +60,58 @@ class CalculatorDisplay extends StatelessWidget {
       ),
     );
   }
+
+  Widget _value(BuildContext context) {
+    final colors = context.theme.colors;
+    final color = hasError ? colors.destructive : colors.foreground;
+    if ((!isResult && !hasError) || MediaQuery.disableAnimationsOf(context)) {
+      return _text(color);
+    }
+
+    // Keep a single live value. Interrupting the reveal with a new digit
+    // removes the animation immediately, with no stale result underneath.
+    return TweenAnimationBuilder<double>(
+      key: ValueKey((hasError, expression)),
+      tween: Tween(begin: 0, end: 1),
+      duration: const Duration(milliseconds: 360),
+      builder: (_, t, _) {
+        if (hasError) {
+          final shake = math.sin(4 * math.pi * t) * (1 - t) * 7;
+          return Transform.translate(
+            offset: Offset(shake, 0),
+            child: _text(color),
+          );
+        }
+
+        final lift = Curves.easeOutBack.transform(t);
+        return Transform.translate(
+          offset: Offset(0, 10 * (1 - lift)),
+          child: Transform.scale(
+            alignment: Alignment.centerRight,
+            scale: 0.86 + 0.14 * lift,
+            child: _text(
+              Color.lerp(
+                colors.calculatorAccent,
+                color,
+                Curves.easeInOut.transform(t),
+              )!,
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _text(Color color) => Text(
+    value,
+    key: const Key('display'),
+    maxLines: 1,
+    style: TextStyle(
+      fontSize: 72,
+      fontWeight: FontWeight.w600,
+      fontFeatures: const [FontFeature.tabularFigures()],
+      color: color,
+      height: 1.15,
+    ),
+  );
 }
