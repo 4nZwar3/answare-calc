@@ -57,9 +57,10 @@ class _CalculatorPageState extends State<CalculatorPage> {
   }
 
   Future<void> _copy() async {
-    if (_engine.hasError) return;
+    final text = _engine.readout.copyText;
+    if (text == null) return;
     try {
-      await Clipboard.setData(ClipboardData(text: _engine.display));
+      await Clipboard.setData(ClipboardData(text: text));
       _notify('Copied to clipboard');
     } on PlatformException {
       _notify('Could not copy the result');
@@ -83,6 +84,7 @@ class _CalculatorPageState extends State<CalculatorPage> {
 
   @override
   Widget build(BuildContext context) {
+    final readout = _engine.readout;
     return Focus(
       autofocus: true,
       onKeyEvent: (_, event) => handleCalculatorKey(
@@ -95,14 +97,9 @@ class _CalculatorPageState extends State<CalculatorPage> {
         header: CalculatorHeader(
           mode: widget.themeMode,
           onToggle: () => widget.onThemeModeChanged(widget.themeMode.next()),
-          onCopy: _engine.hasError ? null : _copy,
+          onCopy: readout.copyText == null ? null : _copy,
         ),
-        display: CalculatorDisplay(
-          expression: _engine.expression,
-          value: _engine.display,
-          hasError: _engine.hasError,
-          isResult: _engine.isResult,
-        ),
+        display: CalculatorDisplay(readout: readout),
         keypad: CalculatorKeypad(
           clearKey: _engine.clearKey,
           activeOperator: _engine.activeOperator,

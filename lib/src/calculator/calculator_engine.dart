@@ -50,6 +50,23 @@ class _Entry {
   }
 }
 
+enum ReadoutKind { input, result, error }
+
+/// The value, its context and its meaning at a single point in time.
+/// Copy always uses the number shown, never a preview or an error message.
+class Readout {
+  const Readout._(this.kind, this.value, this.expression);
+
+  final ReadoutKind kind;
+  final String value;
+  final String expression;
+
+  String? get copyText => kind == ReadoutKind.error ? null : value;
+}
+
+/// Evaluates operations from left to right. Pressing another operator before
+/// entering an operand replaces the operator. Equals reuses the left operand
+/// if the right operand is missing, and does nothing after a completed result.
 class CalculatorEngine {
   _Entry _entry = _Entry.zero;
   ({double left, Operation op})? _pending;
@@ -59,14 +76,21 @@ class CalculatorEngine {
   bool _waiting = false;
   _Entry get _editable => _waiting ? _Entry.zero : _entry;
 
-  String get display => _entry.display;
   Operation? get activeOperator => _pending?.op;
-  bool get isResult => _pending == null && _entry.calculation != null;
-  bool get hasError => !_entry.value.isFinite;
-  String get expression => switch (_pending) {
-    null => _entry.calculation ?? '',
-    (left: final left, op: final op) => '${_formatResult(left)} ${op.symbol}',
-  };
+  bool get _hasError => !_entry.value.isFinite;
+
+  Readout get readout {
+    if (_hasError) return const Readout._(ReadoutKind.error, 'Error', '');
+    final pending = _pending;
+    if (pending != null) {
+      final expression = '${_formatResult(pending.left)} ${pending.op.symbol}';
+      return Readout._(ReadoutKind.input, _entry.display, expression);
+    }
+    final calculation = _entry.calculation;
+    return calculation == null
+        ? Readout._(ReadoutKind.input, _entry.display, '')
+        : Readout._(ReadoutKind.result, _entry.display, calculation);
+  }
 
   double? get _answer => switch (_pending) {
     null => null,
@@ -95,7 +119,7 @@ class CalculatorEngine {
       case Command.toggleSign:
         _entry = _entry.negate();
       case Command.percent:
-        if (!hasError) setValue(_entry.value / 100);
+        if (!_hasError) setValue(_entry.value / 100);
       case Command.decimal:
         _enter(_editable.decimal());
       case Command.equals:
@@ -114,9 +138,9 @@ class CalculatorEngine {
   }
 
   void _inputOperator(Operation op) {
-    if (hasError) _clear();
+    if (_hasError) _clear();
     if (!_waiting) _equals();
-    if (hasError) return;
+    if (_hasError) return;
     _pending = (left: _entry.value, op: op);
     _waiting = true;
   }
@@ -129,7 +153,10 @@ class CalculatorEngine {
   void _equals() {
     final answer = _answer;
     if (answer == null) return;
-    final calculation = answer.isFinite ? '$expression $display =' : null;
+    final before = readout;
+    final calculation = answer.isFinite
+        ? '${before.expression} ${before.value} ='
+        : null;
     _pending = null;
     _enter(_Entry.result(answer, calculation: calculation));
   }
@@ -139,7 +166,6 @@ class CalculatorEngine {
 }
 
 String _formatResult(double value) {
-  if (!value.isFinite) return 'Error';
   if (value == value.roundToDouble() && value.abs() < 1e15) {
     return value.toInt().toString();
   }

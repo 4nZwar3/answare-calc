@@ -3,21 +3,13 @@ import 'dart:math' as math;
 import 'package:flutter/widgets.dart';
 import 'package:forui/forui.dart';
 
+import '../calculator/calculator_engine.dart';
 import '../theme/calculator_colors.dart';
 
 class CalculatorDisplay extends StatelessWidget {
-  const CalculatorDisplay({
-    super.key,
-    required this.expression,
-    required this.value,
-    required this.hasError,
-    required this.isResult,
-  });
+  const CalculatorDisplay({super.key, required this.readout});
 
-  final String expression;
-  final String value;
-  final bool hasError;
-  final bool isResult;
+  final Readout readout;
 
   @override
   Widget build(BuildContext context) {
@@ -28,12 +20,12 @@ class CalculatorDisplay extends StatelessWidget {
         mainAxisAlignment: MainAxisAlignment.end,
         crossAxisAlignment: CrossAxisAlignment.end,
         children: [
-          if (expression.isNotEmpty)
+          if (readout.expression.isNotEmpty)
             Flexible(
               child: FittedBox(
                 fit: BoxFit.scaleDown,
                 child: Text(
-                  expression,
+                  readout.expression,
                   key: const Key('expression'),
                   style: theme.typography.body.lg.copyWith(
                     color: theme.colors.mutedForeground,
@@ -49,7 +41,7 @@ class CalculatorDisplay extends StatelessWidget {
               alignment: Alignment.centerRight,
               child: Semantics(
                 label: 'Display',
-                value: value,
+                value: readout.value,
                 liveRegion: true,
                 excludeSemantics: true,
                 child: _value(context),
@@ -63,15 +55,17 @@ class CalculatorDisplay extends StatelessWidget {
 
   Widget _value(BuildContext context) {
     final colors = context.theme.colors;
+    final hasError = readout.kind == ReadoutKind.error;
     final color = hasError ? colors.destructive : colors.foreground;
-    if ((!isResult && !hasError) || MediaQuery.disableAnimationsOf(context)) {
+    if (readout.kind == ReadoutKind.input ||
+        MediaQuery.disableAnimationsOf(context)) {
       return _text(color);
     }
 
     // Keep a single live value. Interrupting the reveal with a new digit
     // removes the animation immediately, with no stale result underneath.
     return TweenAnimationBuilder<double>(
-      key: ValueKey((hasError, expression)),
+      key: ValueKey((readout.kind, readout.expression)),
       tween: Tween(begin: 0, end: 1),
       duration: const Duration(milliseconds: 360),
       builder: (_, t, _) {
@@ -103,7 +97,7 @@ class CalculatorDisplay extends StatelessWidget {
   }
 
   Widget _text(Color color) => Text(
-    value,
+    readout.value,
     key: const Key('display'),
     maxLines: 1,
     style: TextStyle(

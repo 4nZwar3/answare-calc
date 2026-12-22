@@ -289,18 +289,29 @@ void main() {
     expect(tester.display, '0');
   });
 
-  testWidgets('Copy button copies current result', (WidgetTester tester) async {
+  testWidgets('copy follows the display and never copies a preview or error', (
+    tester,
+  ) async {
     await tester.pumpWidget(const CalculatorApp());
 
-    String? copied;
-    tester.mockClipboard(write: (text) => copied = text);
+    final copied = <String>[];
+    tester.mockClipboard(write: copied.add);
 
-    await tester.tapKeys(['9', '=']);
+    await tester.tapKeys(['8', '×', '6']);
     await tester.tap(find.byKey(const Key('copy-btn')));
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 200));
+    expect(copied, ['6']);
 
-    expect(copied, '9');
+    await tester.tapKey('=');
+    await tester.shortcut(LogicalKeyboardKey.metaLeft, LogicalKeyboardKey.keyC);
+    expect(copied, ['6', '48']);
+
+    await tester.tapKeys(['÷', '0', '=']);
+    await tester.shortcut(LogicalKeyboardKey.metaLeft, LogicalKeyboardKey.keyC);
+    expect(tester.display, 'Error');
+    expect(copied, ['6', '48']);
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pumpAndSettle();
   });
 
   testWidgets(
